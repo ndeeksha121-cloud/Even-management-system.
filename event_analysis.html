@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Event analysis{% if rep %} - {{ rep.ev.title }}{% endif %}</title>
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --text:#1c2230; --muted:#667085; --line:#e3e6ec; --accent:#3b5bdb; --soft:#eef2ff; --ok:#1f8a4c; --bad:#c92a2a; --warn:#b7791f; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#14171f; --card:#1d212c; --text:#e8ebf2; --muted:#9aa3b5; --line:#2c3242; --accent:#7c93ff; --soft:#262c44; --ok:#4cc380; --bad:#ff7b7b; --warn:#e8b04a; }
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
+  .wrap { max-width:1000px; margin:0 auto; padding:24px 16px 48px; }
+  nav { display:flex; flex-wrap:wrap; gap:14px; margin-bottom:18px; font-size:14px; }
+  a { color:var(--accent); text-decoration:none; } a:hover { text-decoration:underline; }
+  h1 { font-size:24px; margin:0 0 4px; } h2 { font-size:16px; margin:0 0 12px; }
+  .top { display:flex; flex-wrap:wrap; gap:12px; align-items:flex-end; justify-content:space-between; margin-bottom:18px; }
+  .sub { color:var(--muted); font-size:14px; }
+  select, button { font:inherit; padding:8px 10px; border-radius:8px; border:1px solid var(--line); background:var(--card); color:var(--text); }
+  button { cursor:pointer; background:var(--accent); color:#fff; border-color:var(--accent); }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:18px; margin-bottom:16px; }
+  .kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(120px,1fr)); gap:10px; margin-bottom:16px; }
+  .kpi { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:12px 14px; }
+  .kpi b { display:block; font-size:24px; line-height:1.2; } .kpi span { color:var(--muted); font-size:13px; }
+  .pill { display:inline-block; padding:2px 10px; border-radius:99px; font-size:12px; font-weight:600; background:var(--soft); color:var(--accent); vertical-align:middle; }
+  .pill.ok { color:var(--ok); } .pill.bad { color:var(--bad); } .pill.warn { color:var(--warn); }
+  ul { margin:0; padding-left:20px; } li { margin-bottom:6px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(300px,1fr)); gap:16px; }
+  .grid .card { margin:0; }
+  .bar { display:grid; grid-template-columns:110px 1fr 36px; gap:8px; align-items:center; margin-bottom:6px; font-size:13px; }
+  .bar .l { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .bar .t { background:var(--soft); border-radius:6px; height:14px; overflow:hidden; }
+  .bar .t i { display:block; height:100%; background:var(--accent); border-radius:6px; }
+  .bar .v { text-align:right; color:var(--muted); }
+  table { width:100%; border-collapse:collapse; font-size:14px; }
+  th, td { text-align:left; padding:8px 10px; border-bottom:1px solid var(--line); }
+  th { color:var(--muted); font-weight:600; font-size:13px; }
+  .scroll { overflow-x:auto; }
+  .empty { color:var(--muted); text-align:center; padding:32px 0; }
+  @media print {
+    body { background:#fff; color:#000; } nav, .noprint { display:none !important; }
+    .card, .kpi { border-color:#bbb; break-inside:avoid; } .wrap { padding:0; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <nav class="noprint">
+    <a href="{{ url_for('dashboard') }}">&larr; Dashboard</a>
+    <a href="{{ url_for('events') }}">Events</a>
+    <a href="{{ url_for('reports') }}">SQL Reports</a>
+  </nav>
+
+  <div class="top">
+    <div>
+      <h1>Event analysis report</h1>
+      <div class="sub">Numbers, findings and suggested actions for one event.</div>
+    </div>
+    <form method="get" class="noprint" style="display:flex; gap:8px;">
+      <select name="event_id" onchange="this.form.submit()" aria-label="Choose event">
+        {% for e in events %}
+          <option value="{{ e.event_id }}" {{ 'selected' if e.event_id == chosen }}>{{ e.title }} ({{ e.event_date }})</option>
+        {% endfor %}
+      </select>
+      <noscript><button type="submit">Show</button></noscript>
+      {% if rep %}<button type="button" onclick="window.print()">Print</button>{% endif %}
+    </form>
+  </div>
+
+  {% if not rep %}
+    <div class="card empty">There are no events yet. Create one on the Events page first.</div>
+  {% else %}
+    {% set ev = rep.ev %}
+    <div class="card">
+      <h2 style="margin-bottom:6px">{{ ev.title }}
+        <span class="pill {{ 'ok' if rep.state == 'Completed' else 'warn' if rep.state == 'Today' else '' }}">{{ rep.state }}</span>
+      </h2>
+      <div class="sub">{{ ev.event_type }} &middot; {{ ev.event_date.strftime('%d %b %Y') }} &middot; {{ ev.venue }} &middot; Coordinator: {{ ev.coordinator }}</div>
+      {% if ev.description %}<div class="sub" style="margin-top:4px">{{ ev.description }}</div>{% endif %}
+    </div>
+
+    <div class="kpis">
+      {% for label, value in rep.kpis %}
+        <div class="kpi"><b>{{ value }}</b><span>{{ label }}</span></div>
+      {% endfor %}
+    </div>
+
+    <div class="card">
+      <h2>Findings</h2>
+      <ul>{% for f in rep.findings %}<li>{{ f }}</li>{% endfor %}</ul>
+    </div>
+
+    <div class="card">
+      <h2>Suggested actions</h2>
+      <ul>{% for a in rep.actions %}<li>{{ a }}</li>{% endfor %}</ul>
+    </div>
+
+    {% if rep.charts %}
+    <div class="grid" style="margin-bottom:16px">
+      {% for c in rep.charts %}
+        <div class="card">
+          <h2>{{ c.title }}</h2>
+          {% for label, val in c['items'] %}
+            <div class="bar">
+              <span class="l" title="{{ label }}">{{ label }}</span>
+              <span class="t"><i style="width: {{ (100 * val / c.max) if c.max else 0 }}%"></i></span>
+              <span class="v">{{ val }}{{ c.unit }}</span>
+            </div>
+          {% endfor %}
+        </div>
+      {% endfor %}
+    </div>
+    {% endif %}
+
+    <div class="card">
+      <h2>Participants ({{ rep.regs|length }})</h2>
+      {% if rep.regs %}
+      <div class="scroll">
+        <table>
+          <tr><th>USN</th><th>Name</th><th>Dept</th><th>Year</th><th>Registered on</th><th>Status</th><th>Attendance</th><th>Certificate</th></tr>
+          {% for r in rep.regs %}
+          <tr>
+            <td>{{ r.usn }}</td><td>{{ r.name }}</td><td>{{ r.department }}</td><td>{{ r.year_of_study }}</td>
+            <td>{{ r.reg_date }}</td>
+            <td><span class="pill {{ 'bad' if r.reg_status == 'Cancelled' }}">{{ r.reg_status }}</span></td>
+            <td>
+              {% if r.reg_status == 'Cancelled' %}-
+              {% elif r.att == 'Present' %}<span class="pill ok">Present</span>
+              {% elif r.att == 'Absent' %}<span class="pill bad">Absent</span>
+              {% else %}<span class="sub">Not marked</span>{% endif %}
+            </td>
+            <td>{{ r.certificate_no or '-' }}</td>
+          </tr>
+          {% endfor %}
+        </table>
+      </div>
+      {% else %}
+        <div class="empty">Nobody has registered for this event yet.</div>
+      {% endif %}
+    </div>
+  {% endif %}
+</div>
+</body>
+</html>
